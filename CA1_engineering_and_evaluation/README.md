@@ -155,18 +155,6 @@ Level 3: █████████████▓▓▓▓▓▓ 59.38% (↓ 1
 
 ## 📄 Documentation
 
-### LaTeX Report
-Complete documentation is available in `CA_Report.tex` including:
-- Architecture sketches (TikZ diagrams)
-- Component/Connector/Data Element tables
-- Detailed design comparison
-- Code snippets and analysis
-
-### Compile Report
-```bash
-pdflatex CA_Report.tex
-pdflatex CA_Report.tex  # Run twice for references
-```
 
 ## 🔄 Git Workflow
 
