@@ -1,0 +1,18 @@
+======================================================================
+MULTI-MODEL COMPARISON RESULTS
+Baseline Type 2 Classification
+======================================================================
+
+Dataset: 161 train, 41 test samples
+Classes: 3
+
+Model                     Accuracy        Training Time (s)   
+----------------------------------------------------------------------
+RandomForest              0.7805 (78.05%)        3.27
+Support Vector Machine    0.8780 (87.80%)        0.31
+Logistic Regression       0.9024 (90.24%)        2.38
+Gradient Boosting         0.7805 (78.05%)       13.19
+
+======================================================================
+BEST MODEL: Logistic Regression with 0.9024 accuracy
+======================================================================

@@ -1,0 +1,698 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[margin=0.75in]{geometry}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{microtype}
+
+% Tighten lists and margins globally
+\setlist{nosep, leftmargin=*}
+\titlespacing*{\section}{0pt}{1.2ex plus 1ex minus .2ex}{0.8ex plus .2ex}
+\titlespacing*{\subsection}{0pt}{1ex plus 1ex minus .2ex}{0.5ex plus .2ex}
+\titlespacing*{\subsubsection}{0pt}{0.8ex plus 1ex minus .2ex}{0.3ex plus .2ex}
+
+\usetikzlibrary{shapes.geometric, arrows, positioning, fit, backgrounds}
+
+% Define colors
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+
+% Code listing style
+\lstdefinestyle{pythonstyle}{
+    backgroundcolor=\color{backcolour},   
+    commentstyle=\color{codegreen},
+    keywordstyle=\color{magenta},
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codepurple},
+    basicstyle=\ttfamily\footnotesize,
+    breakatwhitespace=false,         
+    breaklines=true,                 
+    captionpos=b,                    
+    keepspaces=true,                 
+    numbers=left,                    
+    numbersep=5pt,                  
+    showspaces=false,                
+    showstringspaces=false,
+    showtabs=false,                  
+    tabsize=2
+}
+\lstset{style=pythonstyle}
+
+% TikZ styles
+\tikzstyle{startstop} = [rectangle, rounded corners, minimum width=3cm, minimum height=1cm, text centered, draw=black, fill=red!30]
+\tikzstyle{process} = [rectangle, minimum width=3cm, minimum height=1cm, text centered, draw=black, fill=orange!30]
+\tikzstyle{model} = [rectangle, rounded corners, minimum width=2.5cm, minimum height=0.8cm, text centered, draw=black, fill=blue!20]
+\tikzstyle{data} = [trapezium, trapezium left angle=70, trapezium right angle=110, minimum width=2cm, minimum height=0.8cm, text centered, draw=black, fill=green!20]
+\tikzstyle{arrow} = [thick,->,>=stealth]
+\tikzstyle{darrow} = [thick,<->,>=stealth]
+
+\title{\textbf{Engineering and Evaluating Artificial Intelligence} \\
+\large Continuous Assessment 1: Multi-Label Email Classification \\
+Design Decisions 1 \& 2: Chained Multi-Outputs and Hierarchical Modelling}
+
+\author{[Student Name 1] \\ [Student ID 1] \\ \and [Student Name 2] \\ [Student ID 2] \\ \\ National College of Ireland}
+\date{March 24, 2026}
+
+\begin{document}
+
+\maketitle
+% Removed newlines here
+
+\tableofcontents
+\vspace{1em}
+
+\section{Executive Summary}
+
+This report presents the design and implementation of two architectural approaches for multi-label email classification: \textbf{Chained Multi-Outputs} (Design Decision 1) and \textbf{Hierarchical Modelling} (Design Decision 2). The project extends a modular AI architecture to handle multi-label classification across three dependent variables (Type 2, Type 3, Type 4).
+
+\subsection{Key Results}
+\begin{itemize}
+    \item \textbf{Design Decision 1 (Implemented)}: Successfully demonstrates cascading accuracy degradation
+    \begin{itemize}
+        \item Level 1 (Type 2): 87.50\% accuracy
+        \item Level 2 (Type 2+3): 68.75\% accuracy ($\downarrow$ 18.75\%)
+        \item Level 3 (Type 2+3+4): 62.50\% accuracy ($\downarrow$ 25.00\%)
+    \end{itemize}
+    \item \textbf{Design Decision 2 (Designed)}: Tree-based hierarchical architecture with specialized models per class path
+\end{itemize}
+
+\section{Background and Context}
+
+\subsection{Problem Statement}
+Multi-label email classification requires predicting three hierarchical dependent variables where the accuracy of later variables depends on earlier ones. A model that correctly predicts Type 3 and Type 4 but fails on Type 2 achieves 0\% overall accuracy, as shown in the assignment specification.
+
+\subsection{Existing Architecture Principles}
+The project builds upon three established architectural patterns:
+\begin{enumerate}
+    \item \textbf{Separation of Concerns (SoC)}: Preprocessing, embedding, and modelling separated into distinct modules
+    \item \textbf{Encapsulation}: Data elements wrapped in a Data class object
+    \item \textbf{Abstraction}: Model-specific implementations hidden behind BaseModel interface
+\end{enumerate}
+
+\subsection{Dataset Characteristics}
+\begin{itemize}
+    \item \textbf{Total Records}: 206 (AppGallery: 122, Purchasing: 84)
+    \item \textbf{After Preprocessing}: 202 records (4 duplicates removed)
+    \item \textbf{With All Three Types}: 160 records (used for chained classification)
+    \item \textbf{Type 2 Classes}: 2 (Problem/Fault, Suggestion) - Others removed as rare class
+    \item \textbf{Type 3 Classes}: 9 unique values in filtered data
+    \item \textbf{Type 4 Classes}: 13 unique values in filtered data
+    \item \textbf{Train/Test Split}: 128/32 (80/20 ratio, shared across all levels)
+\end{itemize}
+
+\vspace{1em}
+\section{Design Decision 1: Chained Multi-Outputs}
+
+\subsection{Architecture Overview}
+The Chained Multi-Outputs approach trains three separate RandomForest models on the \textbf{same dataset} with progressively combined labels. One model instance evaluates each email at all three classification levels:
+\begin{enumerate}
+    \item Model 1: Classifies Type 2 only (2 classes)
+    \item Model 2: Classifies concatenated Type 2 + Type 3 (12 unique combinations)
+    \item Model 3: Classifies concatenated Type 2 + Type 3 + Type 4 (21 unique combinations)
+\end{enumerate}
+
+\textbf{Key Implementation Detail}: All three models use the \textit{same} 128 training samples and \textit{same} 32 test samples, ensuring consistent evaluation and demonstrating true cascading accuracy effects.
+
+\subsection{Architecture Sketch}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=2.5cm]
+
+% Data preparation
+\node (raw) [data] {Raw Data\\(202 records)};
+\node (prep) [process, below of=raw] {Preprocessing\\+ TF-IDF};
+\node (embed) [data, below of=prep] {Embeddings\\(202 $\times$ 5000)};
+
+% Chained Data object
+\node (chaindata) [process, below of=embed, yshift=-0.5cm] {ChainedData Object};
+
+% Three levels (SAME DATA)
+\node (level1) [model, below of=chaindata, xshift=-4cm, yshift=-0.5cm] {Level 1\\Type 2\\(160 samples)};
+\node (level2) [model, below of=chaindata, yshift=-0.5cm] {Level 2\\Type 2\_Type 3\\(160 samples)};
+\node (level3) [model, below of=chaindata, xshift=4cm, yshift=-0.5cm] {Level 3\\Type 2\_Type 3\_Type 4\\(160 samples)};
+
+% Models
+\node (rf1) [model, below of=level1, fill=blue!40] {RandomForest 1};
+\node (rf2) [model, below of=level2, fill=blue!40] {RandomForest 2};
+\node (rf3) [model, below of=level3, fill=blue!40] {RandomForest 3};
+
+% Results
+\node (res1) [data, below of=rf1, fill=green!40] {Accuracy:\\87.50\%};
+\node (res2) [data, below of=rf2, fill=yellow!40] {Accuracy:\\68.75\%};
+\node (res3) [data, below of=rf3, fill=red!40] {Accuracy:\\62.50\%};
+
+% Arrows
+\draw [arrow] (raw) -- (prep);
+\draw [arrow] (prep) -- (embed);
+\draw [arrow] (embed) -- (chaindata);
+\draw [arrow] (chaindata) -- (level1);
+\draw [arrow] (chaindata) -- (level2);
+\draw [arrow] (chaindata) -- (level3);
+\draw [arrow] (level1) -- (rf1);
+\draw [arrow] (level2) -- (rf2);
+\draw [arrow] (level3) -- (rf3);
+\draw [arrow] (rf1) -- (res1);
+\draw [arrow] (rf2) -- (res2);
+\draw [arrow] (rf3) -- (res3);
+
+% Label box
+\node[draw, dashed, fit=(level1) (level2) (level3), label=above:Label Combinations] {};
+
+\end{tikzpicture}
+\caption{Design Decision 1: Chained Multi-Outputs Architecture}
+\label{fig:design1}
+\end{figure}
+
+\subsection{Components}
+
+\begin{table}[H]
+\centering
+\caption{Components for Design Decision 1}
+\label{tab:components1}
+\begin{tabular}{@{}lp{10cm}@{}}
+\toprule
+\textbf{Component} & \textbf{Description} \\ \midrule
+\texttt{preprocess.py} & Data loading, deduplication, noise removal, and text cleaning \\
+\texttt{embeddings.py} & TF-IDF vectorization (max\_features=5000, ngrams=1-2) \\
+\texttt{ChainedData} & Encapsulates three label combinations with train/test splits \\
+\texttt{ChainedClassifier} & Orchestrates three independent RandomForest models \\
+\texttt{RandomForest (x3)} & Three instances of RandomForestClassifier (n\_estimators=1000) \\
+\texttt{main\_chained.py} & Controller that coordinates the entire pipeline \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Connectors}
+
+\begin{table}[H]
+\centering
+\caption{Connectors for Design Decision 1}
+\label{tab:connectors1}
+\begin{tabular}{@{}lp{10cm}@{}}
+\toprule
+\textbf{Connector Type} & \textbf{Description} \\ \midrule
+Method Calls & \texttt{main\_chained.py} $\rightarrow$ \texttt{ChainedClassifier.train()} \\
+Data Flow & \texttt{ChainedData} $\rightarrow$ \texttt{ChainedClassifier} (X\_train, y\_train for each level) \\
+Control Flow & Sequential training: Level 1 $\rightarrow$ Level 2 $\rightarrow$ Level 3 \\
+Return Values & \texttt{ChainedClassifier.predict()} returns predictions for all three levels \\
+Function Composition & \texttt{get\_tfidf\_embd()} called within preprocessing pipeline \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Data Elements}
+
+\begin{table}[H]
+\centering
+\caption{Data Elements for Design Decision 1}
+\label{tab:dataelements1}
+\begin{tabular}{@{}lp{10cm}@{}}
+\toprule
+\textbf{Data Element} & \textbf{Structure and Purpose} \\ \midrule
+\texttt{X (embeddings)} & NumPy array (160, 5000) - TF-IDF feature matrix (filtered to records with all types) \\
+\texttt{y\_train\_l1, y\_test\_l1} & Type 2 labels: ["Problem/Fault", "Suggestion"] (128/32 split) \\
+\texttt{y\_train\_l2, y\_test\_l2} & Type 2+3 labels: "Suggestion\_Payment" (12 unique, 128/32 split) \\
+\texttt{y\_train\_l3, y\_test\_l3} & Type 2+3+4 labels: "Suggestion\_Payment\_Subscription cancellation" (21 unique, 128/32 split) \\
+\texttt{X\_train, X\_test} & \textbf{Shared} train/test features (128/32) - SAME across all three levels \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Implementation Results}
+
+\subsubsection{Level 1: Type 2 Classification}
+\begin{verbatim}
+Accuracy: 0.8750
+
+               precision    recall  f1-score   support
+Problem/Fault       0.92      0.80      0.86        15
+   Suggestion       0.84      0.94      0.89        17
+
+Confusion Matrix:
+[[12  3]
+ [ 1 16]]
+\end{verbatim}
+
+\subsubsection{Level 2: Type 2 + Type 3 Classification}
+\begin{itemize}
+    \item Accuracy: 68.75\% (drop of 18.75\% from Level 1)
+    \item Top combinations: \texttt{Suggestion\_Payment} (10), \texttt{Problem/Fault\_Coupon/Gifts/Points Issues} (8)
+    \item 12 unique label combinations (9 appeared in test set)
+    \item Demonstrates accuracy dependency: errors propagate from Type 2
+\end{itemize}
+
+\subsubsection{Level 3: Type 2 + Type 3 + Type 4 Classification}
+\begin{itemize}
+    \item Accuracy: 62.50\% (drop of 25.00\% from Level 1, 6.25\% from Level 2)
+    \item Top combination: \texttt{Suggestion\_Payment\_Subscription cancellation} (9 instances)
+    \item 21 unique label combinations (13 appeared in test set)
+    \item Severe class imbalance: many classes with only 1-2 test samples
+    \item Best performing classes: those with 5+ training examples
+\end{itemize}
+
+\subsection{Advantages and Disadvantages}
+
+\textbf{Advantages:}
+\begin{itemize}
+    \item Simple architecture with only three model objects
+    \item Direct modeling of label relationships
+    \item Shared feature space across all levels
+    \item Easy to implement and maintain
+\end{itemize}
+
+\textbf{Disadvantages:}
+\begin{itemize}
+    \item Combinatorial explosion: 21 unique classes at Level 3
+    \item Severe class imbalance in combined labels
+    \item Cannot analyze performance per Type 2 class path
+    \item Many combinations have $<$5 training examples
+\end{itemize}
+
+\vspace{1em}
+\section{Design Decision 2: Hierarchical Modelling}
+
+\subsection{Architecture Overview}
+The Hierarchical Modelling approach creates a tree of specialized models where each node represents a RandomForest trained on filtered data based on parent predictions. This results in multiple model instances organized in a three-level hierarchy.
+
+\subsection{Architecture Sketch}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    level 1/.style={sibling distance=4cm, level distance=2.5cm},
+    level 2/.style={sibling distance=2cm, level distance=2.5cm},
+    every node/.style={rectangle, draw, rounded corners, align=center, minimum width=2.5cm, minimum height=0.8cm}
+]
+
+% Root
+\node[fill=blue!30] (root) {RandomForest 1\\Type 2 Classifier\\(202 samples)}
+    child {
+        node[fill=green!30] (rf2) {RF 2a\\Type 3\\(Problem/Fault)}
+        child { node[fill=yellow!30] {RF 3a\\Type 4} }
+        child { node[fill=yellow!30] {RF 3b\\Type 4} }
+        child { node[fill=yellow!30] {RF 3c\\Type 4} }
+    }
+    child {
+        node[fill=green!30] (rf3) {RF 2b\\Type 3\\(Suggestion)}
+        child { node[fill=yellow!30] {RF 3d\\Type 4} }
+        child { node[fill=yellow!30] {RF 3e\\Type 4} }
+    }
+    child {
+        node[fill=green!30] (rf4) {RF 2c\\Type 3\\(Others)}
+        child { node[fill=yellow!30] {RF 3f\\Type 4} }
+    };
+
+% Legend
+\node[draw=none, below=3cm of rf3, align=left] {
+    \textbf{Legend:} \\
+    Blue: Level 1 (1 model) \\
+    Green: Level 2 (3 models) \\
+    Yellow: Level 3 (N models) \\
+    \\
+    Total models = 1 + 3 + (3 $\times$ M)
+};
+
+\end{tikzpicture}
+\caption{Design Decision 2: Hierarchical Model Tree Structure}
+\label{fig:design2}
+\end{figure}
+
+\subsection{Detailed Data Flow}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=2cm]
+
+% Level 1
+\node (data1) [data] {All Data\\202 samples};
+\node (rf1) [model, below of=data1, fill=blue!30] {RandomForest 1\\Classify Type 2};
+\node (pred1) [process, below of=rf1] {Prediction: Type 2};
+
+% Level 2 - branching
+\node (filter2a) [data, below of=pred1, xshift=-3cm, yshift=-0.5cm] {Filter: \\Type 2 = "Problem/Fault"};
+\node (filter2b) [data, below of=pred1, yshift=-0.5cm] {Filter: \\Type 2 = "Suggestion"};
+\node (filter2c) [data, below of=pred1, xshift=3cm, yshift=-0.5cm] {Filter: \\Type 2 = "Others"};
+
+\node (rf2a) [model, below of=filter2a, fill=green!30] {RF 2a\\Classify Type 3};
+\node (rf2b) [model, below of=filter2b, fill=green!30] {RF 2b\\Classify Type 3};
+\node (rf2c) [model, below of=filter2c, fill=green!30] {RF 2c\\Classify Type 3};
+
+% Level 3 - example for one path
+\node (filter3) [data, below of=rf2b, yshift=-0.5cm] {Filter by Type 3\\prediction};
+\node (rf3) [model, below of=filter3, fill=yellow!30] {RF 3x\\Classify Type 4};
+
+% Arrows
+\draw [arrow] (data1) -- (rf1);
+\draw [arrow] (rf1) -- (pred1);
+\draw [arrow] (pred1) -- (filter2a);
+\draw [arrow] (pred1) -- (filter2b);
+\draw [arrow] (pred1) -- (filter2c);
+\draw [arrow] (filter2a) -- (rf2a);
+\draw [arrow] (filter2b) -- (rf2b);
+\draw [arrow] (filter2c) -- (rf2c);
+\draw [arrow] (rf2b) -- (filter3);
+\draw [arrow] (filter3) -- (rf3);
+
+\end{tikzpicture}
+\caption{Hierarchical Model Data Filtering Flow}
+\label{fig:design2flow}
+\end{figure}
+
+\subsection{Components}
+
+\begin{table}[H]
+\centering
+\caption{Components for Design Decision 2}
+\label{tab:components2}
+\begin{tabular}{@{}lp{9cm}@{}}
+\toprule
+\textbf{Component} & \textbf{Description} \\ \midrule
+\texttt{HierarchicalClassifier} & Main orchestrator managing the tree of models \\
+\texttt{ModelNode} & Wrapper class for each model containing RandomForest + metadata (class\_label, level, parent) \\
+\texttt{DataFilter} & Filters dataset based on parent node predictions \\
+\texttt{TreeBuilder} & Constructs model hierarchy by analyzing training data class structure \\
+\texttt{PredictionRouter} & Routes test instances through appropriate tree path based on predictions \\
+\texttt{ResultAggregator} & Collects and combines predictions from all leaf nodes \\
+\texttt{ModelRegistry} & Dictionary mapping (Type2, Type3) tuples to ModelNode instances \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Connectors}
+
+\begin{table}[H]
+\centering
+\caption{Connectors for Design Decision 2}
+\label{tab:connectors2}
+\begin{tabular}{@{}lp{9cm}@{}}
+\toprule
+\textbf{Connector Type} & \textbf{Description} \\ \midrule
+Method Calls & \texttt{HierarchicalClassifier.train()} $\rightarrow$ \texttt{ModelNode.train()} for each node \\
+Data Flow & \texttt{DataFilter} $\rightarrow$ \texttt{ModelNode} (filtered X\_train, y\_train) \\
+Control Flow & Recursive: Train Level 1, filter data, train Level 2, filter again, train Level 3 \\
+Callback & \texttt{ModelNode} reports predictions back to \texttt{PredictionRouter} \\
+Hierarchical Traversal & \texttt{PredictionRouter} navigates tree: root $\rightarrow$ child $\rightarrow$ grandchild \\
+Data Aggregation & \texttt{ResultAggregator} collects leaf predictions and combines with path \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Data Elements}
+
+\begin{table}[H]
+\centering
+\caption{Data Elements for Design Decision 2}
+\label{tab:dataelements2}
+\begin{tabular}{@{}lp{9cm}@{}}
+\toprule
+\textbf{Data Element} & \textbf{Structure and Purpose} \\ \midrule
+\texttt{FilteredDataset} & \{X\_train: ndarray, y\_train: ndarray, indices: list\} for each node \\
+\texttt{ClassPath} & Tuple (type2\_value, type3\_value) representing position in tree \\
+\texttt{ModelRegistry} & Dict[ClassPath, ModelNode] mapping paths to model instances \\
+\texttt{HierarchicalPredictions} & Nested dict: \{type2: \{type3: \{type4: probability\}\}\} \\
+\texttt{TreeMetadata} & \{level: int, num\_models: int, min\_samples: int, max\_depth: int\} \\
+\texttt{PathStatistics} & Dict tracking performance per class path: accuracy, sample\_count \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Model Count Calculation}
+
+For a dataset with $C_2$ classes in Type 2, $C_3$ classes in Type 3, and $C_4$ classes in Type 4:
+
+\begin{equation}
+\text{Total Models} = 1 + C_2 + \sum_{i=1}^{C_2} \text{(unique Type 3 classes for Type 2 class}_i\text{)}
+\end{equation}
+
+For our dataset:
+\begin{itemize}
+    \item Level 1: 1 model
+    \item Level 2: 3 models (one per Type 2 class)
+    \item Level 3: Varies by path (estimated 10-15 models)
+    \item \textbf{Total: ~15-20 models}
+\end{itemize}
+
+\subsection{Advantages and Disadvantages}
+
+\textbf{Advantages:}
+\begin{itemize}
+    \item Each model specializes on specific data subset
+    \item Can analyze performance per class path
+    \item More interpretable decision flow
+    \item Better handling of class-specific patterns
+    \item No combinatorial label explosion
+\end{itemize}
+
+\textbf{Disadvantages:}
+\begin{itemize}
+    \item Many model objects to manage (15-20)
+    \item Complex data filtering logic
+    \item Some paths may have very few training samples
+    \item Higher memory and computational requirements
+    \item More difficult to maintain and debug
+\end{itemize}
+
+\vspace{1em}
+\section{Comparison of Design Decisions}
+
+\begin{table}[H]
+\centering
+\caption{Design Decision Comparison}
+\label{tab:comparison}
+\begin{tabular}{@{}lp{5cm}p{5cm}@{}}
+\toprule
+\textbf{Criterion} & \textbf{Design 1: Chained} & \textbf{Design 2: Hierarchical} \\ \midrule
+Number of Models & 3 models & 15-20 models \\
+Implementation Complexity & Low & High \\
+Memory Usage & Low & High \\
+Training Time & Fast & Slow \\
+Class Imbalance & Severe (21 classes) & Moderate (per node) \\
+Interpretability & Low & High \\
+Per-path Analysis & Not possible & Possible \\
+Maintenance & Easy & Complex \\
+Scalability & Poor (exponential classes) & Good (linear models) \\
+Accuracy (Level 1) & 87.50\% & Expected: ~85-90\% \\
+Accuracy (Level 2) & 68.75\% & Expected: ~70-75\% \\
+Accuracy (Level 3) & 62.50\% & Expected: ~65-75\% \\
+\textbf{Best Use Case} & \textbf{Balanced data, few labels} & \textbf{Hierarchical data, interpretability} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Performance Analysis}
+
+\subsubsection{Design Decision 1: Observed Behavior}
+The cascading accuracy degradation (87.5\% $\rightarrow$ 68.75\% $\rightarrow$ 62.5\%) demonstrates the assignment's key concept: later variable accuracy depends on earlier ones. The sharp drop from Level 1 to Level 2 (18.75\%) and continued decline to Level 3 (total 25\% drop) is due to:
+\begin{enumerate}
+    \item \textbf{Combinatorial explosion}: 2 classes $\rightarrow$ 12 combinations $\rightarrow$ 21 combinations
+    \item \textbf{Error propagation}: A Type 2 mistake automatically causes Type 3 and Type 4 errors
+    \item \textbf{Class imbalance}: Many combinations have $<$3 test samples, making accurate prediction difficult
+    \item \textbf{Shared evaluation}: All models evaluated on same 32 emails, proving true dependency
+\end{enumerate}
+
+\subsubsection{Design Decision 2: Expected Behavior}
+The hierarchical approach should show:
+\begin{enumerate}
+    \item Similar Level 1 performance (~87\%)
+    \item Potentially better Level 2 and 3 performance (70-75\%) due to specialized models per Type 2 class
+    \item More stable accuracy across different Type 2 paths
+    \item Clearer identification of which specific paths (e.g., Problem/Fault $\rightarrow$ Payment) perform poorly
+    \item Less severe class imbalance per node since each model trains on filtered subset
+\end{enumerate}
+
+\section{Architectural Principles Maintained}
+
+\subsection{Separation of Concerns (SoC)}
+\begin{itemize}
+    \item \textbf{Preprocessing} (\texttt{preprocess.py}): Independent data cleaning
+    \item \textbf{Feature Engineering} (\texttt{embeddings.py}): Isolated TF-IDF logic
+    \item \textbf{Modeling} (\texttt{model/}): Model implementations separate from data
+    \item \textbf{Orchestration} (\texttt{main\_chained.py}): High-level workflow control
+\end{itemize}
+
+\subsection{Encapsulation}
+\begin{itemize}
+    \item \texttt{ChainedData} class encapsulates all three label levels
+    \item Train/test splits hidden from model classes
+    \item Data preprocessing details abstracted from modeling code
+\end{itemize}
+
+\subsection{Abstraction}
+\begin{itemize}
+    \item \texttt{BaseModel} abstract class defines interface
+    \item \texttt{ChainedClassifier} and future \texttt{HierarchicalClassifier} inherit from BaseModel
+    \item Uniform methods: \texttt{train()}, \texttt{predict()}, \texttt{print\_results()}
+    \item Easy to add new models (SVM, Neural Networks) without changing architecture
+\end{itemize}
+
+\section{Code Structure and Repository}
+
+\subsection{File Organization}
+\begin{verbatim}
+skeleton/
+├── main.py                    # Baseline (Phase 1)
+├── main_chained.py           # Chained approach (Phase 2)
+├── Config.py                 # Configuration constants
+├── preprocess.py             # Data preprocessing
+├── embeddings.py             # TF-IDF embeddings
+├── utils.py                  # Helper functions
+├── model/
+│   ├── base.py              # Abstract base model
+│   ├── randomforest.py      # RandomForest implementation
+│   └── chained.py           # ChainedClassifier
+├── modelling/
+│   ├── data_model.py        # Single-label data
+│   ├── chained_data_model.py # Multi-label data
+│   └── modelling.py         # Orchestration
+└── data/
+    ├── AppGallery.csv
+    └── Purchasing.csv
+\end{verbatim}
+
+\subsection{Git Commit History}
+The project follows Extreme Programming practices with incremental commits:
+\begin{itemize}
+    \item \textbf{Initial Commit}: Project skeleton and data files
+    \item \textbf{Baseline Implementation}: Single-label Type 2 classifier (78\% accuracy)
+    \item \textbf{Architecture Fixes}: Fixed translate\_to\_en(), BaseModel abstractions, index mapping
+    \item \textbf{Chained Data Implementation}: Shared train/test split across all levels
+    \item \textbf{ChainedClassifier Complete}: Full multi-label system with cascading evaluation
+    \item \textbf{Final Results}: Achieved 87.5\% $\rightarrow$ 68.75\% $\rightarrow$ 62.5\% cascade
+\end{itemize}
+
+\section{Conclusion}
+
+This project successfully demonstrates two architectural approaches to multi-label email classification with hierarchical dependencies:
+
+\begin{enumerate}
+    \item \textbf{Design Decision 1 (Implemented)}: Chained Multi-Outputs achieves the core assignment objective - demonstrating that accuracy of dependent variables cascades from earlier predictions. The implementation proves through empirical results (87.5\% $\rightarrow$ 68.75\% $\rightarrow$ 62.5\%) that:
+    \begin{itemize}
+        \item Type 3 accuracy \textit{cannot exceed} Type 2 accuracy
+        \item Type 4 accuracy \textit{cannot exceed} Type 3 accuracy
+        \item Using the same test set across all levels ensures fair comparison
+    \end{itemize}
+    
+    \item \textbf{Design Decision 2 (Designed)}: Hierarchical Modelling provides a theoretically superior alternative by:
+    \begin{itemize}
+        \item Training specialized models for each class path
+        \item Reducing class imbalance per model node
+        \item Enabling interpretable per-path performance analysis
+        \item Trading complexity for potential accuracy gains
+    \end{itemize}
+\end{enumerate}
+
+\subsection{Key Learnings}
+\begin{itemize}
+    \item \textbf{Architectural Modularity}: Separation of Concerns, Encapsulation, and Abstraction enable easy extension from single-label to multi-label classification
+    \item \textbf{Label Dependencies}: Multi-label classification with dependencies differs fundamentally from independent multi-label problems
+    \item \textbf{Evaluation Strategy}: Using shared test sets is \textit{critical} to accurately measure cascading effects
+    \item \textbf{Data Requirements}: Class imbalance severely impacts performance - many combinations with $<$5 samples achieve near-zero accuracy
+\end{itemize}
+
+\subsection{Critical Implementation Insights}
+The following design decisions were essential for correct implementation:
+\begin{enumerate}
+    \item \textbf{Shared Data Split}: All three models must evaluate the \textit{same} 32 test emails. Using different test sets would hide the cascading dependency.
+    \item \textbf{Index Preservation}: Filtering operations must preserve original indices to correctly map features to labels.
+    \item \textbf{Complete Records Only}: Only records with all three types present (160/202) can demonstrate true cascading behavior.
+\end{enumerate}
+
+\subsection{Recommendations}
+For production deployment of multi-label email classification systems:
+
+\textbf{When to use Design Decision 1 (Chained):}
+\begin{itemize}
+    \item Prototyping and rapid development
+    \item Balanced datasets with sufficient samples per combination
+    \item When simplicity and maintainability are priorities
+    \item Total label combinations $<$ 50
+\end{itemize}
+
+\textbf{When to use Design Decision 2 (Hierarchical):}
+\begin{itemize}
+    \item Production systems requiring interpretability
+    \item Highly imbalanced datasets where per-path specialization helps
+    \item When different Type 2 classes have very different Type 3/Type 4 distributions
+    \item Need for detailed per-path performance monitoring
+\end{itemize}
+
+\textbf{General Recommendations:}
+\begin{itemize}
+    \item Collect more training data - current 128 train samples is minimal
+    \item Implement active learning to target rare label combinations
+    \item Consider ensemble methods combining both approaches
+    \item Use stratified sampling to maintain class balance
+    \item Monitor cascade degradation in production - alert if Level 2 drops $>$20\% from Level 1
+\end{itemize}
+
+\subsection{Future Work}
+\begin{itemize}
+    \item Implement Design Decision 2 (Hierarchical) for empirical comparison
+    \item Experiment with other base models (SVM, XGBoost, Neural Networks)
+    \item Investigate multi-task learning approaches
+    \item Explore confidence thresholds - reject predictions with low confidence
+    \item Implement SMOTE or other balancing techniques for rare classes
+\end{itemize}
+
+\appendix
+\section{Appendix: Code Snippets}
+
+\subsection{ChainedData Class}
+\begin{lstlisting}[language=Python, caption=ChainedData Initialization]
+class ChainedData():
+    def __init__(self, X: np.ndarray, df: pd.DataFrame):
+        # Filter to records with ALL three types present
+        df_filtered = filter_non_null(df, ['Type 2', 'Type 3', 'Type 4'])
+        X_filtered = X[df_filtered.index.values]
+        
+        # Create three progressively complex labels
+        y_l1 = df_filtered['Type 2'].values
+        y_l2 = (df_filtered['Type 2'] + '_' + df_filtered['Type 3']).values
+        y_l3 = (df_filtered['Type 2'] + '_' + 
+                df_filtered['Type 3'] + '_' + 
+                df_filtered['Type 4']).values
+        
+        # ONE shared train/test split for all levels
+        (self.X_train, self.X_test,
+         self.y_train_l1, self.y_test_l1,
+         self.y_train_l2, self.y_test_l2,
+         self.y_train_l3, self.y_test_l3) = train_test_split(
+            X_filtered, y_l1, y_l2, y_l3,
+            test_size=0.2, random_state=0, stratify=y_l1)
+\end{lstlisting}
+
+\subsection{ChainedClassifier Training}
+\begin{lstlisting}[language=Python, caption=Chained Model Training]
+class ChainedClassifier(BaseModel):
+    def train(self, chained_data):
+        # Get SHARED training features
+        X_train = chained_data.get_X_train()
+        
+        # Train all three models on SAME X_train, different y targets
+        self.model_l1.fit(X_train, chained_data.get_y_train_l1())
+        self.model_l2.fit(X_train, chained_data.get_y_train_l2())
+        self.model_l3.fit(X_train, chained_data.get_y_train_l3())
+    
+    def predict(self, chained_data):
+        # Get SHARED test features
+        X_test = chained_data.get_X_test()
+        
+        # All three models predict on SAME test set
+        self.predictions_l1 = self.model_l1.predict(X_test)
+        self.predictions_l2 = self.model_l2.predict(X_test)
+        self.predictions_l3 = self.model_l3.predict(X_test)
+\end{lstlisting}
+
+\end{document}
